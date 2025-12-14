@@ -1,0 +1,61 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: internal-lb
+  namespace: kube-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: internal-lb
+rules:
+# Read and manage services (create/delete for ClusterIP services in internal-lb)
+- apiGroups: [""]
+  resources: ["services"]
+  verbs: ["get", "list", "create", "delete"]
+# Update service status (for LoadBalancer ingress IP)
+- apiGroups: [""]
+  resources: ["services/status"]
+  verbs: ["get", "patch", "update"]
+# Create namespace if missing
+- apiGroups: [""]
+  resources: ["namespaces"]
+  verbs: ["get", "create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: internal-lb
+subjects:
+- kind: ServiceAccount
+  name: internal-lb
+  namespace: kube-system
+roleRef:
+  kind: ClusterRole
+  name: internal-lb
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: internal-lb
+  namespace: kube-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: internal-lb
+  template:
+    metadata:
+      labels:
+        app: internal-lb
+    spec:
+      serviceAccountName: internal-lb
+      containers:
+      - name: internal-lb
+        image: spurin/internal-lb:latest
+        imagePullPolicy: Always
+      restartPolicy: Always
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
